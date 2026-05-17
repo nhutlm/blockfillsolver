@@ -1,0 +1,2145 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>BlockFill Solver</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --panel: #ffffff;
+      --ink: #1b2430;
+      --muted: #657386;
+      --line: #d8dee8;
+      --accent: #0f8f7c;
+      --accent-strong: #0a6f61;
+      --danger: #d8334a;
+      --shadow: 0 18px 50px rgba(28, 38, 54, 0.13);
+      --cell-gap: clamp(3px, 0.65vw, 7px);
+      --radius: 8px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    html,
+    body {
+      min-height: 100%;
+      margin: 0;
+      color: var(--ink);
+      background:
+        linear-gradient(135deg, rgba(15, 143, 124, 0.11), transparent 36%),
+        linear-gradient(315deg, rgba(229, 57, 53, 0.08), transparent 32%),
+        var(--bg);
+      touch-action: manipulation;
+    }
+
+    body {
+      min-height: 100vh;
+      min-height: 100dvh;
+      padding: max(18px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    }
+
+    button,
+    input {
+      font: inherit;
+    }
+
+    button {
+      -webkit-tap-highlight-color: transparent;
+      border: 0;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.58;
+    }
+
+    .app {
+      width: min(1160px, 100%);
+      margin: 0 auto;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .mark {
+      width: 44px;
+      height: 44px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 3px;
+      padding: 6px;
+      border-radius: 8px;
+      background: #101620;
+      box-shadow: 0 10px 24px rgba(16, 22, 32, 0.22);
+      flex: 0 0 auto;
+    }
+
+    .mark span {
+      border-radius: 3px;
+      background: #ffffff;
+    }
+
+    .mark span:nth-child(2),
+    .mark span:nth-child(4),
+    .mark span:nth-child(8) {
+      background: var(--accent);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.55rem, 2.8vw, 2.45rem);
+      line-height: 1.02;
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 0.96rem;
+    }
+
+    .top-actions {
+      display: grid;
+      gap: 10px;
+      justify-items: end;
+    }
+
+    .language-switch {
+      display: inline-grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 3px;
+      padding: 3px;
+      border: 1px solid rgba(101, 115, 134, 0.22);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.78);
+    }
+
+    .lang-btn {
+      min-width: 48px;
+      min-height: 32px;
+      border-radius: 6px;
+      color: #334155;
+      background: transparent;
+      font-weight: 850;
+    }
+
+    .lang-btn.active {
+      color: #ffffff;
+      background: var(--accent);
+      box-shadow: 0 5px 12px rgba(15, 143, 124, 0.24);
+    }
+
+    .stats-strip {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .stat {
+      min-width: 92px;
+      border: 1px solid rgba(101, 115, 134, 0.18);
+      background: rgba(255, 255, 255, 0.72);
+      border-radius: 8px;
+      padding: 8px 10px;
+      backdrop-filter: blur(14px);
+    }
+
+    .stat b {
+      display: block;
+      font-size: 1.08rem;
+      line-height: 1.1;
+    }
+
+    .stat span {
+      color: var(--muted);
+      font-size: 0.76rem;
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(310px, 1fr) 380px;
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    .board-wrap,
+    .panel,
+    .tray,
+    .statusbar {
+      background: rgba(255, 255, 255, 0.9);
+      border: 1px solid rgba(125, 139, 158, 0.2);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+
+    .board-wrap {
+      padding: clamp(10px, 1.9vw, 18px);
+      position: relative;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(220px, 260px);
+      gap: 14px;
+      align-items: start;
+    }
+
+    .board-stack {
+      display: grid;
+      justify-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    #board {
+      width: min(100%, 74vh);
+      max-width: 720px;
+      margin: 0 auto;
+      aspect-ratio: 1 / 1;
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      gap: var(--cell-gap);
+      padding: var(--cell-gap);
+      border-radius: 8px;
+      background: #cbd3df;
+      border: 1px solid #b7c1ce;
+      position: relative;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    .cell {
+      position: relative;
+      min-width: 0;
+      min-height: 0;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: #f7f9fc;
+      box-shadow: inset 0 0 0 1px rgba(29, 40, 55, 0.08);
+      transition: background 130ms ease, transform 130ms ease, box-shadow 130ms ease;
+    }
+
+    .cell.obstacle {
+      background: #111111;
+      border-color: #000000;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    }
+
+    .cell.solution {
+      animation: popIn 240ms ease both;
+      box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14), 0 3px 10px rgba(25, 33, 45, 0.16);
+    }
+
+    .cell.solution::after {
+      content: attr(data-piece);
+      position: absolute;
+      top: 4px;
+      right: 5px;
+      min-width: 17px;
+      height: 17px;
+      display: grid;
+      place-items: center;
+      border-radius: 999px;
+      color: var(--piece-ink, #ffffff);
+      background: var(--piece-mark, rgba(0, 0, 0, 0.26));
+      font-size: clamp(0.58rem, 1.1vw, 0.74rem);
+      font-weight: 900;
+      line-height: 1;
+    }
+
+    .cell.preview-ok {
+      background: rgba(15, 143, 124, 0.22);
+      box-shadow: inset 0 0 0 2px rgba(15, 143, 124, 0.68);
+    }
+
+    .cell.preview-bad {
+      background: rgba(216, 51, 74, 0.2);
+      box-shadow: inset 0 0 0 2px rgba(216, 51, 74, 0.7);
+    }
+
+    .cell.selectable {
+      cursor: grab;
+    }
+
+    .cell.selected {
+      outline: 3px solid #18a999;
+      outline-offset: -3px;
+    }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.82); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
+    .panel {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      padding: 16px;
+    }
+
+    .panel-section {
+      display: grid;
+      gap: 10px;
+    }
+
+    .section-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      color: #344255;
+      font-size: 0.82rem;
+      font-weight: 800;
+      letter-spacing: 0;
+      text-transform: uppercase;
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .btn {
+      min-height: 46px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 0 13px;
+      font-weight: 800;
+      color: #ffffff;
+      background: #283545;
+      box-shadow: 0 8px 18px rgba(32, 42, 55, 0.15);
+      transition: transform 130ms ease, filter 130ms ease, box-shadow 130ms ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+      filter: brightness(1.04);
+      box-shadow: 0 12px 22px rgba(32, 42, 55, 0.18);
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .btn.primary {
+      background: var(--accent);
+    }
+
+    .btn.warn {
+      background: #df9c14;
+      color: #17202c;
+    }
+
+    .btn.ghost {
+      background: #edf1f6;
+      color: #243244;
+      box-shadow: none;
+      border: 1px solid #d9e0ea;
+    }
+
+    .btn.danger {
+      background: var(--danger);
+    }
+
+    .mode-toggle {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      padding: 4px;
+      border: 1px solid #d9e0ea;
+      border-radius: 8px;
+      background: #eef3f8;
+    }
+
+    .mode-btn {
+      min-height: 40px;
+      border-radius: 6px;
+      color: #334155;
+      background: transparent;
+      font-weight: 850;
+    }
+
+    .mode-btn.active {
+      color: #ffffff;
+      background: var(--accent);
+      box-shadow: 0 7px 15px rgba(15, 143, 124, 0.22);
+    }
+
+    .icon {
+      width: 18px;
+      height: 18px;
+      flex: 0 0 18px;
+    }
+
+    .toggle-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 12px;
+      border: 1px solid #dce3ed;
+      background: #f8fafc;
+      border-radius: 8px;
+      padding: 11px 12px;
+    }
+
+    .toggle-row span:first-child {
+      font-weight: 750;
+    }
+
+    .switch {
+      width: 48px;
+      height: 28px;
+      position: relative;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .slider {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: #c5cfdb;
+      transition: background 150ms ease;
+    }
+
+    .slider:before {
+      content: "";
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      left: 3px;
+      top: 3px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 2px 8px rgba(20, 30, 44, 0.25);
+      transition: transform 150ms ease;
+    }
+
+    .switch input:checked + .slider {
+      background: var(--accent);
+    }
+
+    .switch input:checked + .slider:before {
+      transform: translateX(20px);
+    }
+
+    .piece-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(58px, 1fr));
+      gap: 9px;
+    }
+
+    .piece-card {
+      display: grid;
+      place-items: center;
+      min-height: 58px;
+      border: 1px solid #dce3ed;
+      border-radius: 8px;
+      background: #ffffff;
+      padding: 8px;
+      touch-action: none;
+      user-select: none;
+      box-shadow: 0 6px 14px rgba(21, 30, 42, 0.08);
+    }
+
+    .board-tray .piece-list {
+      grid-template-columns: repeat(auto-fit, minmax(54px, 1fr));
+      gap: 8px;
+    }
+
+    .board-tray .piece-preview {
+      --unit: 9px;
+    }
+
+    .board-tray .tray-help {
+      margin: 0;
+      font-size: 0.82rem;
+    }
+
+    .piece-card.draggable {
+      cursor: grab;
+    }
+
+    .piece-card.used {
+      opacity: 0.34;
+      filter: grayscale(0.8);
+      box-shadow: none;
+    }
+
+    .piece-preview {
+      --unit: 10px;
+      display: grid;
+      grid-template-columns: repeat(var(--w), var(--unit));
+      grid-template-rows: repeat(var(--h), var(--unit));
+      gap: 3px;
+      align-self: start;
+    }
+
+    .piece-preview .mini-cell {
+      background: var(--piece-color);
+      border: 1px solid var(--piece-border, rgba(0, 0, 0, 0.18));
+    }
+
+    .piece-meta {
+      display: none;
+      justify-content: space-between;
+      gap: 8px;
+      align-items: center;
+      color: #354357;
+      font-size: 0.84rem;
+      font-weight: 750;
+    }
+
+    .chip {
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tray {
+      padding: 12px;
+      box-shadow: none;
+    }
+
+    #obstacleTray {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .board-tray {
+      align-self: stretch;
+      display: grid;
+      align-content: start;
+      gap: 10px;
+      min-width: 0;
+      max-height: min(74vh, 720px);
+      overflow: auto;
+    }
+
+    .obstacle-piece {
+      --unit: 23px;
+      display: grid;
+      grid-template-columns: repeat(var(--w), var(--unit));
+      grid-template-rows: repeat(var(--h), var(--unit));
+      gap: 5px;
+      padding: 9px;
+      border: 1px solid #cfd7e3;
+      border-radius: 8px;
+      background: #ffffff;
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+      box-shadow: 0 8px 18px rgba(21, 30, 42, 0.1);
+      transition: transform 130ms ease, box-shadow 130ms ease, border-color 130ms ease;
+    }
+
+    .obstacle-piece.used {
+      opacity: 0.34;
+      cursor: default;
+      filter: grayscale(1);
+      box-shadow: none;
+    }
+
+    .obstacle-piece:hover {
+      transform: translateY(-1px);
+      border-color: #9fadbf;
+      box-shadow: 0 12px 24px rgba(21, 30, 42, 0.14);
+    }
+
+    .obstacle-piece:active {
+      cursor: grabbing;
+    }
+
+    .mini-cell {
+      border-radius: 5px;
+      background: #111111;
+    }
+
+    .tray-help {
+      margin: 10px 0 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .statusbar {
+      margin-top: 14px;
+      padding: 12px 14px;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 10px;
+      align-items: center;
+      min-height: 48px;
+      color: #273449;
+    }
+
+    .status-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 5px rgba(15, 143, 124, 0.12);
+    }
+
+    .status-dot.busy {
+      animation: pulse 900ms ease infinite alternate;
+    }
+
+    .status-dot.bad {
+      background: var(--danger);
+      box-shadow: 0 0 0 5px rgba(216, 51, 74, 0.12);
+    }
+
+    @keyframes pulse {
+      from { transform: scale(0.9); opacity: 0.65; }
+      to { transform: scale(1.16); opacity: 1; }
+    }
+
+    .drag-ghost {
+      position: fixed;
+      z-index: 50;
+      pointer-events: none;
+      opacity: 0.88;
+      transform: translate(-50%, -50%);
+      filter: drop-shadow(0 18px 28px rgba(14, 21, 30, 0.28));
+    }
+
+    .drag-ghost .obstacle-piece {
+      transform: none;
+      box-shadow: none;
+      border-color: rgba(255, 255, 255, 0.45);
+    }
+
+    .drag-ghost .piece-card {
+      background: #ffffff;
+      box-shadow: none;
+      min-height: auto;
+    }
+
+    .context-tools {
+      min-height: 44px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      visibility: hidden;
+    }
+
+    .context-tools.show {
+      visibility: visible;
+    }
+
+    .tool-btn {
+      width: 40px;
+      height: 40px;
+      display: grid;
+      place-items: center;
+      border-radius: 999px;
+      color: #ffffff;
+      background: #243244;
+      box-shadow: 0 12px 26px rgba(17, 24, 39, 0.24);
+    }
+
+    .cell.block-edge-top { border-top-width: 4px !important; }
+    .cell.block-edge-right { border-right-width: 4px !important; }
+    .cell.block-edge-bottom { border-bottom-width: 4px !important; }
+    .cell.block-edge-left { border-left-width: 4px !important; }
+
+    .modal-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      display: none;
+      place-items: center;
+      padding: 18px;
+      background: rgba(17, 24, 39, 0.34);
+      backdrop-filter: blur(5px);
+    }
+
+    .modal-layer.show {
+      display: grid;
+    }
+
+    .message-modal {
+      width: min(420px, 100%);
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.48);
+      background: #ffffff;
+      box-shadow: 0 24px 70px rgba(12, 18, 30, 0.28);
+      padding: 18px;
+      text-align: center;
+    }
+
+    .modal-icon {
+      width: 38px;
+      height: 38px;
+      margin: 0 auto 12px;
+      display: grid;
+      place-items: center;
+      border-radius: 999px;
+      color: #ffffff;
+      background: var(--accent);
+      font-weight: 900;
+    }
+
+    .modal-icon.bad {
+      background: var(--danger);
+    }
+
+    .modal-icon.busy {
+      animation: pulse 900ms ease infinite alternate;
+    }
+
+    .modal-title {
+      margin: 0 0 6px;
+      font-size: 1.05rem;
+      line-height: 1.25;
+    }
+
+    .modal-message {
+      margin: 0 0 15px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .modal-close {
+      min-width: 112px;
+    }
+
+    @media (max-width: 880px) {
+      body {
+        padding-inline: 10px;
+      }
+
+      .topbar {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .top-actions {
+        width: 100%;
+        justify-items: stretch;
+      }
+
+      .language-switch {
+        justify-self: start;
+      }
+
+      .stats-strip {
+        width: 100%;
+        justify-content: stretch;
+      }
+
+      .stat {
+        flex: 1 1 0;
+      }
+
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+
+      .board-wrap {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto auto;
+      }
+
+      .board-tray {
+        order: -1;
+        max-height: none;
+      }
+
+      #obstacleTray {
+        justify-content: flex-start;
+      }
+
+      #board {
+        width: min(100%, 72vh);
+      }
+
+      .panel {
+        padding: 13px;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .brand {
+        align-items: flex-start;
+      }
+
+      .mark {
+        width: 40px;
+        height: 40px;
+      }
+
+      .subtitle {
+        font-size: 0.9rem;
+      }
+
+      .actions {
+        grid-template-columns: 1fr;
+      }
+
+      .piece-list {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+
+      .btn {
+        min-height: 44px;
+      }
+
+      .obstacle-piece {
+        --unit: 23px;
+      }
+
+      .statusbar {
+        align-items: start;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app" aria-label="BlockFill Solver">
+    <header class="topbar">
+      <div class="brand">
+        <div class="mark" aria-hidden="true">
+          <span></span><span></span><span></span>
+          <span></span><span></span><span></span>
+          <span></span><span></span><span></span>
+        </div>
+        <div>
+          <h1>BlockFill Solver</h1>
+          <p class="subtitle" data-i18n="subtitle">Đặt chướng ngại màu đen, rồi để máy lấp kín phần còn lại.</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <div class="language-switch" aria-label="Language">
+          <button class="lang-btn" id="langViBtn" type="button">VI</button>
+          <button class="lang-btn" id="langEnBtn" type="button">EN</button>
+        </div>
+        <div class="stats-strip" aria-live="polite">
+          <div class="stat"><b id="filledStat">0</b><span data-i18n="statObstacle">Chướng ngại</span></div>
+          <div class="stat"><b id="emptyStat">64</b><span data-i18n="statEmpty">Ô trống</span></div>
+          <div class="stat"><b id="timeStat">0ms</b><span data-i18n="statTime">Thời gian</span></div>
+          <div class="stat"><b id="moveStat">0</b><span data-i18n="statMoves">Bước thử</span></div>
+        </div>
+      </div>
+    </header>
+
+    <section class="workspace">
+      <div class="board-wrap">
+        <div class="board-stack">
+          <div id="board" aria-label="Board 8 x 8" role="grid"></div>
+          <div class="context-tools" id="contextTools">
+            <button class="tool-btn" id="rotateSelectedBtn" type="button" title="Rotate">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"></path><path d="M21 3v6h-6"></path></svg>
+            </button>
+          </div>
+        </div>
+        <section class="tray board-tray" aria-label="Khay chướng ngại">
+          <div class="section-title" data-i18n="trayTitle">Khay chướng ngại</div>
+          <div id="obstacleTray"></div>
+          <p class="tray-help" data-i18n="trayHelp">Kéo thả vào board, chạm obstacle trên board để chọn, kéo lại để di chuyển. Cần đúng 6 ô obstacle để solver phủ kín board.</p>
+          <div class="section-title">
+            <span data-i18n="solverTitle">Mảnh giải</span>
+            <span class="chip" data-i18n="solverArea">58 ô</span>
+          </div>
+          <div class="piece-list" id="pieceList"></div>
+        </section>
+      </div>
+
+      <aside class="panel" aria-label="Điều khiển">
+        <div class="panel-section">
+          <div class="section-title" data-i18n="modeTitle">Chế độ</div>
+          <div class="mode-toggle">
+            <button class="mode-btn active" id="aiModeBtn" type="button" data-i18n="aiMode">AI giải</button>
+            <button class="mode-btn" id="freeModeBtn" type="button" data-i18n="freeMode">Freestyle</button>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div class="section-title" data-i18n="actionsTitle">Hành động</div>
+          <div class="actions">
+            <button class="btn primary" id="solveBtn" title="Solve">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg>
+              <span data-i18n="solveBtn">Giải</span>
+            </button>
+            <button class="btn ghost" id="stepBtn" title="Step solve">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 5v14"></path><path d="M10 6l8 6-8 6V6z"></path></svg>
+              <span data-i18n="stepBtn">Từng bước</span>
+            </button>
+            <button class="btn warn" id="randomBtn" title="Random obstacle">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"></path><path d="M4 20L21 3"></path><path d="M21 16v5h-5"></path><path d="M15 15l6 6"></path><path d="M4 4l5 5"></path></svg>
+              <span data-i18n="randomBtn">Ngẫu nhiên</span>
+            </button>
+            <button class="btn ghost" id="clearBtn" title="Xóa nghiệm">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="M6 6l1 15h10l1-15"></path></svg>
+              <span data-i18n="clearBtn">Xóa lời giải</span>
+            </button>
+            <button class="btn danger" id="resetBtn" title="Reset board">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"></path><path d="M21 3v6h-6"></path></svg>
+              <span data-i18n="resetBtn">Làm lại</span>
+            </button>
+            <button class="btn ghost" id="deleteBtn" title="Xóa obstacle đang chọn">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18"></path><path d="M6 6l12 12"></path></svg>
+              <span data-i18n="deleteBtn">Xóa mảnh</span>
+            </button>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <section class="statusbar" aria-live="polite">
+      <span class="status-dot" id="statusDot"></span>
+      <div id="status">Sẵn sàng. Hãy đặt 6 ô obstacle màu đen.</div>
+    </section>
+  </main>
+
+  <div class="modal-layer" id="modalLayer" role="dialog" aria-modal="true" aria-labelledby="modalTitle" aria-hidden="true">
+    <div class="message-modal">
+      <div class="modal-icon" id="modalIcon">i</div>
+      <h2 class="modal-title" id="modalTitle">BlockFill Solver</h2>
+      <p class="modal-message" id="modalMessage"></p>
+      <button class="btn primary modal-close" id="modalClose" type="button">OK</button>
+    </div>
+  </div>
+
+  <script>
+    const BOARD_SIZE = 8;
+    const REQUIRED_OBSTACLE_AREA = 6;
+
+    const PIECES = [
+      { id: 1, name: "Blue Large", width: 3, height: 4, color: "#1976d2" },
+      { id: 2, name: "White Large", width: 3, height: 3, color: "#eeeeee" },
+      { id: 3, name: "Yellow Tall", width: 2, height: 5, color: "#fdd835" },
+      { id: 4, name: "Blue Wide", width: 4, height: 2, color: "#2196f3" },
+      { id: 5, name: "Red Wide", width: 4, height: 1, color: "#e53935" },
+      { id: 6, name: "Red Square", width: 2, height: 2, color: "#f44336" },
+      { id: 7, name: "White Tall", width: 2, height: 3, color: "#fafafa" },
+      { id: 8, name: "Yellow Thin", width: 1, height: 5, color: "#ffeb3b" }
+    ];
+
+    const BLACK_PIECES = [
+      { id: "B1", width: 3, height: 1, color: "#111111" },
+      { id: "B2", width: 1, height: 2, color: "#111111" },
+      { id: "B3", width: 1, height: 1, color: "#111111" }
+    ];
+
+    const TEXT = {
+      vi: {
+        subtitle: "Đặt chướng ngại màu đen, rồi để máy lấp kín phần còn lại.",
+        statObstacle: "Chướng ngại",
+        statEmpty: "Ô trống",
+        statTime: "Thời gian",
+        statMoves: "Bước thử",
+        trayTitle: "Khay chướng ngại",
+        trayHelp: "Mỗi loại chỉ có 1 mảnh. Kéo vào board để dùng, kéo ngược về khay để trả lại.",
+        modeTitle: "Chế độ",
+        aiMode: "AI giải",
+        freeMode: "Tự giải",
+        actionsTitle: "Hành động",
+        solveBtn: "Giải",
+        stepBtn: "Từng bước",
+        randomBtn: "Ngẫu nhiên",
+        clearBtn: "Xóa lời giải",
+        resetBtn: "Làm lại",
+        deleteBtn: "Xóa mảnh",
+        solverTitle: "Mảnh giải",
+        solverArea: "58 ô",
+        ready: "Sẵn sàng. Hãy đặt 3 chướng ngại màu đen.",
+        cleared: "Đã xóa nghiệm, obstacle vẫn được giữ lại.",
+        reset: "Board đã reset.",
+        invalidDrop: "Không thể đặt obstacle ở vị trí này.",
+        allUsed: "Sẵn sàng giải.",
+        progress: (area) => `Chướng ngại hiện có ${area} ô, cần đúng 6 ô để phủ kín board.`,
+        selectToDelete: "Chọn một obstacle trên board trước khi xóa.",
+        deleted: "Đã xóa obstacle đang chọn. Mảnh đó đã quay lại tray.",
+        randomSolved: "Đã tạo puzzle ngẫu nhiên bằng đúng 3 chướng ngại. Bấm Giải để xem lời giải.",
+        randomFailed: "Chưa tìm được random có nghiệm trong lượt này. Bấm Random lại nhé.",
+        needArea: (area) => `Puzzle cần đúng 6 ô obstacle từ 3 mảnh. Hiện tại có ${area} ô.`,
+        solving: "Đang giải...",
+        noSolution: (backtracks) => `Không có nghiệm. Backtrack: ${backtracks}.`,
+        solved: (time, backtracks) => `Đã giải trong ${time}ms. Backtrack: ${backtracks}.`,
+        freestyleReady: "Chế độ tự giải: kéo các mảnh giải vào board.",
+        freestyleStarted: "Bắt đầu tự giải. Chướng ngại đã được khóa.",
+        freestyleComplete: "Chúc mừng! Bạn đã hoàn thành đúng lời giải.",
+        returned: "Đã trả mảnh về khay.",
+        rotated: "Đã xoay mảnh đang chọn.",
+        modalTitle: "Thông báo",
+        modalClose: "OK",
+        cellLabel: (x, y) => `Ô ${x + 1}, ${y + 1}`
+      },
+      en: {
+        subtitle: "Place black obstacles, then let the solver fill the remaining board.",
+        statObstacle: "Obstacle",
+        statEmpty: "Empty",
+        statTime: "Time",
+        statMoves: "Moves",
+        trayTitle: "Obstacle tray",
+        trayHelp: "Each obstacle exists once. Drag it to the board; drag it back to the tray to return it.",
+        modeTitle: "Mode",
+        aiMode: "AI solve",
+        freeMode: "Freestyle",
+        actionsTitle: "Actions",
+        solveBtn: "Solve",
+        stepBtn: "Step",
+        randomBtn: "Random",
+        clearBtn: "Clear",
+        resetBtn: "Reset",
+        deleteBtn: "Delete",
+        solverTitle: "Solver pieces",
+        solverArea: "58 cells",
+        ready: "Ready. Place the 3 black obstacles.",
+        cleared: "Solution cleared. Obstacles stay on the board.",
+        reset: "Board reset.",
+        invalidDrop: "This obstacle cannot be placed there.",
+        allUsed: "Ready to solve.",
+        progress: (area) => `Obstacle area is ${area}; it must be exactly 6 cells to fill the board.`,
+        selectToDelete: "Select an obstacle on the board before deleting.",
+        deleted: "Deleted the selected obstacle. It has returned to the tray.",
+        randomSolved: "Generated a random puzzle using the 3 unique obstacles. Press Solve to view it.",
+        randomFailed: "No solvable random puzzle found this time. Press Random again.",
+        needArea: (area) => `Puzzle needs exactly 6 obstacle cells from the 3 pieces. Current area: ${area}.`,
+        solving: "Solving...",
+        noSolution: (backtracks) => `No solution. Backtrack: ${backtracks}.`,
+        solved: (time, backtracks) => `Solved in ${time}ms. Backtrack: ${backtracks}.`,
+        freestyleReady: "Freestyle mode: drag solver pieces onto the board.",
+        freestyleStarted: "Freestyle started. Obstacles are locked.",
+        freestyleComplete: "Congratulations! Your layout matches the solution.",
+        returned: "Piece returned to the tray.",
+        rotated: "Selected piece rotated.",
+        modalTitle: "Notice",
+        modalClose: "OK",
+        cellLabel: (x, y) => `Cell ${x + 1}, ${y + 1}`
+      }
+    };
+
+    const boardEl = document.getElementById("board");
+    const trayEl = document.getElementById("obstacleTray");
+    const pieceListEl = document.getElementById("pieceList");
+    const statusEl = document.getElementById("status");
+    const statusDotEl = document.getElementById("statusDot");
+    const solveBtn = document.getElementById("solveBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const randomBtn = document.getElementById("randomBtn");
+    const stepBtn = document.getElementById("stepBtn");
+    const deleteBtn = document.getElementById("deleteBtn");
+    const aiModeBtn = document.getElementById("aiModeBtn");
+    const freeModeBtn = document.getElementById("freeModeBtn");
+    const contextTools = document.getElementById("contextTools");
+    const rotateSelectedBtn = document.getElementById("rotateSelectedBtn");
+    const langViBtn = document.getElementById("langViBtn");
+    const langEnBtn = document.getElementById("langEnBtn");
+    const filledStat = document.getElementById("filledStat");
+    const emptyStat = document.getElementById("emptyStat");
+    const timeStat = document.getElementById("timeStat");
+    const moveStat = document.getElementById("moveStat");
+    const modalLayer = document.getElementById("modalLayer");
+    const modalIcon = document.getElementById("modalIcon");
+    const modalTitle = document.getElementById("modalTitle");
+    const modalMessage = document.getElementById("modalMessage");
+    const modalClose = document.getElementById("modalClose");
+
+    const state = {
+      lang: "vi",
+      mode: "ai",
+      obstacles: [],
+      manualPieces: [],
+      solution: null,
+      placements: [],
+      cells: [],
+      preview: null,
+      selected: null,
+      drag: null,
+      solving: false,
+      backtracks: 0,
+      lastTime: 0,
+      freeLocked: false,
+      freeStart: 0,
+      freeMoves: 0,
+      freeTimer: null,
+      modalTimer: null
+    };
+
+    init();
+
+    function init() {
+      applyLanguage();
+      renderTray();
+      renderPieceList();
+      drawBoard();
+      wireControls();
+      setStatus(t("ready"), "ok", false);
+    }
+
+    function wireControls() {
+      solveBtn.addEventListener("click", () => solveAndShow(false));
+      stepBtn.addEventListener("click", () => solveAndShow(true));
+      clearBtn.addEventListener("click", () => {
+        state.solution = null;
+        state.placements = [];
+        if (state.mode === "free") state.manualPieces = [];
+        state.selected = null;
+        if (state.mode === "free") resetFreeStats(true);
+        else {
+          state.lastTime = 0;
+          timeStat.textContent = "0ms";
+        }
+        drawBoard();
+        setStatus(t("cleared"));
+      });
+      resetBtn.addEventListener("click", () => {
+        stopFreeTimer();
+        state.obstacles = [];
+        state.manualPieces = [];
+        state.solution = null;
+        state.placements = [];
+        state.selected = null;
+        state.mode = "ai";
+        state.freeLocked = false;
+        state.lastTime = 0;
+        timeStat.textContent = "0ms";
+        moveStat.textContent = "0";
+        aiModeBtn.disabled = false;
+        freeModeBtn.disabled = false;
+        randomBtn.disabled = false;
+        drawBoard();
+        renderTray();
+        applyModeButtons();
+        setStatus(t("reset"));
+      });
+      randomBtn.addEventListener("click", randomObstacles);
+      deleteBtn.addEventListener("click", deleteSelectedObstacle);
+      aiModeBtn.addEventListener("click", () => setMode("ai"));
+      freeModeBtn.addEventListener("click", () => setMode("free"));
+      rotateSelectedBtn.addEventListener("click", rotateSelectedPiece);
+      langViBtn.addEventListener("click", () => setLanguage("vi"));
+      langEnBtn.addEventListener("click", () => setLanguage("en"));
+      modalClose.addEventListener("click", hideModal);
+      modalLayer.addEventListener("click", (event) => {
+        if (event.target === modalLayer) hideModal();
+      });
+      window.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") hideModal();
+        if ((event.key === "Backspace" || event.key === "Delete") && state.selected) {
+          event.preventDefault();
+          deleteSelectedObstacle();
+        }
+        if (event.key.toLowerCase() === "r") {
+          rotateSelectedPiece();
+        }
+      });
+    }
+
+    function t(key, ...args) {
+      const value = TEXT[state.lang][key];
+      return typeof value === "function" ? value(...args) : value;
+    }
+
+    function setLanguage(lang) {
+      state.lang = lang;
+      applyLanguage();
+      renderPieceList();
+      renderTray();
+      drawBoard();
+      setStatus(state.mode === "free" ? t("freestyleStarted") : t("ready"), "ok", false);
+    }
+
+    function setMode(mode) {
+      if (state.freeLocked && mode !== "free") return;
+      if (mode === "free" && getObstacleArea() !== REQUIRED_OBSTACLE_AREA) {
+        setStatus(t("needArea", getObstacleArea()), "bad");
+        return;
+      }
+      state.mode = mode;
+      state.solution = null;
+      state.placements = [];
+      state.selected = null;
+      if (mode === "free") startFreestyle();
+      else stopFreeTimer();
+      applyModeButtons();
+      renderPieceList();
+      drawBoard();
+      setStatus(mode === "free" ? t("freestyleStarted") : t("ready"), "ok", false);
+    }
+
+    function applyModeButtons() {
+      aiModeBtn.classList.toggle("active", state.mode === "ai");
+      freeModeBtn.classList.toggle("active", state.mode === "free");
+      aiModeBtn.setAttribute("aria-pressed", String(state.mode === "ai"));
+      freeModeBtn.setAttribute("aria-pressed", String(state.mode === "free"));
+      aiModeBtn.disabled = state.freeLocked;
+      solveBtn.disabled = state.mode === "free";
+      stepBtn.disabled = state.mode === "free";
+      randomBtn.disabled = state.freeLocked;
+    }
+
+    function startFreestyle() {
+      state.freeLocked = true;
+      resetFreeStats(false);
+      state.freeStart = performance.now();
+      stopFreeTimer();
+      state.freeTimer = setInterval(updateFreeTimer, 250);
+      updateFreeTimer();
+    }
+
+    function resetFreeStats(keepTimer) {
+      state.freeMoves = 0;
+      moveStat.textContent = "0";
+      if (!keepTimer) timeStat.textContent = "0s";
+      if (keepTimer && state.freeLocked) {
+        state.freeStart = performance.now();
+        updateFreeTimer();
+      }
+    }
+
+    function stopFreeTimer() {
+      if (state.freeTimer) clearInterval(state.freeTimer);
+      state.freeTimer = null;
+    }
+
+    function updateFreeTimer() {
+      if (!state.freeLocked || !state.freeStart) return;
+      const elapsed = Math.floor((performance.now() - state.freeStart) / 1000);
+      const minutes = Math.floor(elapsed / 60);
+      const seconds = elapsed % 60;
+      timeStat.textContent = minutes ? `${minutes}m ${seconds}s` : `${seconds}s`;
+    }
+
+    function applyLanguage() {
+      document.documentElement.lang = state.lang === "vi" ? "vi" : "en";
+      document.querySelectorAll("[data-i18n]").forEach((el) => {
+        el.textContent = t(el.dataset.i18n);
+      });
+      modalTitle.textContent = t("modalTitle");
+      modalClose.textContent = t("modalClose");
+      langViBtn.classList.toggle("active", state.lang === "vi");
+      langEnBtn.classList.toggle("active", state.lang === "en");
+      langViBtn.setAttribute("aria-pressed", String(state.lang === "vi"));
+      langEnBtn.setAttribute("aria-pressed", String(state.lang === "en"));
+      aiModeBtn?.classList.toggle("active", state.mode === "ai");
+      freeModeBtn?.classList.toggle("active", state.mode === "free");
+      applyModeButtons();
+    }
+
+    function renderPieceList() {
+      pieceListEl.innerHTML = "";
+      PIECES
+        .slice()
+        .sort((a, b) => b.width * b.height - a.width * a.height)
+        .forEach((piece) => {
+          const row = document.createElement("div");
+          row.className = "piece-card";
+          row.classList.toggle("draggable", state.mode === "free" && !isManualPieceUsed(piece.id));
+          row.classList.toggle("used", isManualPieceUsed(piece.id));
+          row.dataset.pieceId = piece.id;
+          row.appendChild(createPiecePreview(piece, 9));
+          const meta = document.createElement("div");
+          meta.className = "piece-meta";
+          meta.innerHTML = `<span>#${piece.id}</span><span class="chip">${piece.width}x${piece.height}</span>`;
+          row.appendChild(meta);
+          if (state.mode === "free" && !isManualPieceUsed(piece.id)) {
+            row.addEventListener("pointerdown", (event) => startDrag(event, {
+              source: "solver-tray",
+              pieceId: piece.id,
+              width: piece.width,
+              height: piece.height,
+              color: piece.color
+            }));
+          }
+          pieceListEl.appendChild(row);
+        });
+    }
+
+    function renderTray() {
+      trayEl.innerHTML = "";
+      BLACK_PIECES.forEach((piece) => {
+        if (isTemplateUsed(piece.id)) return;
+        const el = createObstacleElement(piece);
+        el.dataset.source = "tray";
+        el.addEventListener("pointerdown", (event) => startDrag(event, {
+          source: "tray",
+          templateId: piece.id,
+          width: piece.width,
+          height: piece.height,
+          color: piece.color
+        }));
+        trayEl.appendChild(el);
+      });
+    }
+
+    function refreshTrayShapes() {
+      renderTray();
+    }
+
+    function isTemplateUsed(templateId) {
+      return state.obstacles.some((obstacle) => obstacle.templateId === templateId);
+    }
+
+    function isManualPieceUsed(pieceId) {
+      return state.manualPieces.some((piece) => piece.pieceId === pieceId);
+    }
+
+    function createPiecePreview(piece, unit) {
+      const preview = document.createElement("div");
+      preview.className = "piece-preview";
+      preview.style.setProperty("--w", piece.width);
+      preview.style.setProperty("--h", piece.height);
+      preview.style.setProperty("--unit", `${unit}px`);
+      preview.style.setProperty("--piece-color", piece.color);
+      preview.style.setProperty("--piece-border", getPieceBorder(piece.id));
+      for (let i = 0; i < piece.width * piece.height; i += 1) {
+        const cell = document.createElement("span");
+        cell.className = "mini-cell";
+        preview.appendChild(cell);
+      }
+      return preview;
+    }
+
+    function getPieceBorder(id) {
+      const borders = {
+        1: "#0b4f99",
+        2: "#8b95a3",
+        3: "#b68a00",
+        4: "#087bbf",
+        5: "#a51f28",
+        6: "#c72b2b",
+        7: "#b6bec9",
+        8: "#d6b600"
+      };
+      return borders[id] || "rgba(0, 0, 0, 0.22)";
+    }
+
+    function getPieceMark(piece) {
+      return piece.color === "#eeeeee" || piece.color === "#fafafa" || piece.color === "#ffeb3b"
+        ? { mark: "rgba(20, 30, 44, 0.18)", ink: "#17202c" }
+        : { mark: "rgba(255, 255, 255, 0.28)", ink: "#ffffff" };
+    }
+
+    function createObstacleElement(piece, fixedShape = false) {
+      const shape = fixedShape ? { width: piece.width, height: piece.height } : getDisplayShape(piece);
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "obstacle-piece";
+      el.dataset.pieceId = piece.id;
+      el.style.setProperty("--w", shape.width);
+      el.style.setProperty("--h", shape.height);
+      el.setAttribute("aria-label", `Obstacle ${shape.width} x ${shape.height}`);
+      for (let i = 0; i < shape.width * shape.height; i += 1) {
+        const cell = document.createElement("span");
+        cell.className = "mini-cell";
+        el.appendChild(cell);
+      }
+      return el;
+    }
+
+    function getDisplayShape(piece) {
+      return { width: piece.width, height: piece.height };
+    }
+
+    function drawBoard() {
+      const grid = makeGrid();
+      state.cells = [];
+      boardEl.innerHTML = "";
+
+      for (let y = 0; y < BOARD_SIZE; y += 1) {
+        for (let x = 0; x < BOARD_SIZE; x += 1) {
+          const info = getRenderInfo(x, y, grid);
+          const cell = document.createElement("button");
+          cell.type = "button";
+          cell.className = "cell";
+          cell.dataset.x = x;
+          cell.dataset.y = y;
+          cell.setAttribute("role", "gridcell");
+          cell.setAttribute("aria-label", t("cellLabel", x, y));
+
+          if (info.type === "obstacle") {
+            const obstacle = info.item;
+            cell.classList.add("obstacle", "selectable");
+            cell.dataset.blockKey = info.key;
+            addBlockEdgeClasses(cell, x, y, info.key, grid);
+            if (isSelected("obstacle", obstacle.id)) cell.classList.add("selected");
+            if (!state.freeLocked) {
+              cell.addEventListener("pointerdown", (event) => startDrag(event, {
+                source: "board",
+                itemType: "obstacle",
+                obstacleId: obstacle.id,
+                templateId: obstacle.templateId,
+                width: obstacle.width,
+                height: obstacle.height,
+                color: obstacle.color,
+                offsetX: x - obstacle.x,
+                offsetY: y - obstacle.y
+              }));
+            }
+          } else if (info.type === "manual") {
+            const manual = info.item;
+            const piece = PIECES.find((item) => item.id === manual.pieceId);
+            const mark = getPieceMark(piece);
+            cell.classList.add("solution", "selectable");
+            cell.dataset.piece = piece.id;
+            cell.dataset.blockKey = info.key;
+            cell.style.background = piece.color;
+            cell.style.border = `2px solid ${getPieceBorder(piece.id)}`;
+            cell.style.setProperty("--piece-mark", mark.mark);
+            cell.style.setProperty("--piece-ink", mark.ink);
+            addBlockEdgeClasses(cell, x, y, info.key, grid);
+            if (isSelected("manual", manual.id)) cell.classList.add("selected");
+            cell.addEventListener("pointerdown", (event) => startDrag(event, {
+              source: "board",
+              itemType: "manual",
+              manualId: manual.id,
+              pieceId: manual.pieceId,
+              width: manual.width,
+              height: manual.height,
+              color: piece.color,
+              offsetX: x - manual.x,
+              offsetY: y - manual.y
+            }));
+          } else {
+            const value = state.solution ? state.solution[y][x] : grid[y][x];
+            if (value > 0) {
+              const piece = PIECES.find((item) => item.id === value);
+              const mark = getPieceMark(piece);
+              cell.classList.add("solution");
+              cell.dataset.piece = piece.id;
+              cell.dataset.blockKey = `solution-${piece.id}`;
+              cell.style.background = piece.color;
+              cell.style.border = `2px solid ${getPieceBorder(piece.id)}`;
+              cell.style.setProperty("--piece-mark", mark.mark);
+              cell.style.setProperty("--piece-ink", mark.ink);
+              cell.style.boxShadow = "inset 0 0 0 1px rgba(255, 255, 255, 0.24), 0 3px 10px rgba(25, 33, 45, 0.16)";
+              addBlockEdgeClasses(cell, x, y, `solution-${piece.id}`, grid);
+            }
+          }
+
+          cell.addEventListener("click", () => {
+            const selected = getRenderInfo(x, y, grid);
+            state.selected = selected.type === "obstacle" || selected.type === "manual"
+              ? { type: selected.type, id: selected.item.id }
+              : null;
+            drawBoard();
+          });
+
+          boardEl.appendChild(cell);
+          state.cells.push(cell);
+        }
+      }
+
+      updatePreview();
+      updateStats();
+      renderTray();
+      renderPieceList();
+      updateContextTools();
+    }
+
+    function makeGrid() {
+      const grid = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(0));
+      state.obstacles.forEach((obstacle) => {
+        for (let y = obstacle.y; y < obstacle.y + obstacle.height; y += 1) {
+          for (let x = obstacle.x; x < obstacle.x + obstacle.width; x += 1) {
+            if (isInside(x, y)) grid[y][x] = -1;
+          }
+        }
+      });
+      return grid;
+    }
+
+    function obstacleAt(x, y) {
+      return state.obstacles.find((obstacle) =>
+        x >= obstacle.x &&
+        x < obstacle.x + obstacle.width &&
+        y >= obstacle.y &&
+        y < obstacle.y + obstacle.height
+      );
+    }
+
+    function manualAt(x, y) {
+      return state.manualPieces.find((piece) =>
+        x >= piece.x &&
+        x < piece.x + piece.width &&
+        y >= piece.y &&
+        y < piece.y + piece.height
+      );
+    }
+
+    function getRenderInfo(x, y, grid = makeGrid()) {
+      const obstacle = obstacleAt(x, y);
+      if (obstacle) return { type: "obstacle", item: obstacle, key: `obstacle-${obstacle.id}` };
+      const manual = manualAt(x, y);
+      if (manual) return { type: "manual", item: manual, key: `manual-${manual.id}` };
+      const value = state.solution ? state.solution[y][x] : grid[y][x];
+      if (value > 0) return { type: "solution", item: value, key: `solution-${value}` };
+      return { type: "empty", item: null, key: "empty" };
+    }
+
+    function isSelected(type, id) {
+      return state.selected && state.selected.type === type && state.selected.id === id;
+    }
+
+    function addBlockEdgeClasses(cell, x, y, key, grid) {
+      const neighbors = [
+        ["block-edge-top", x, y - 1],
+        ["block-edge-right", x + 1, y],
+        ["block-edge-bottom", x, y + 1],
+        ["block-edge-left", x - 1, y]
+      ];
+      neighbors.forEach(([className, nx, ny]) => {
+        if (!isInside(nx, ny) || getRenderInfo(nx, ny, grid).key !== key) {
+          cell.classList.add(className);
+        }
+      });
+    }
+
+    function updateStats() {
+      const obstacleArea = getObstacleArea();
+      filledStat.textContent = obstacleArea;
+      emptyStat.textContent = BOARD_SIZE * BOARD_SIZE - obstacleArea;
+    }
+
+    function getObstacleArea() {
+      return state.obstacles.reduce((sum, item) => sum + item.width * item.height, 0);
+    }
+
+    function startDrag(event, data) {
+      if (state.solving) return;
+      if (state.freeLocked && data.itemType === "obstacle") return;
+      if (data.source === "tray" && isTemplateUsed(data.templateId)) return;
+      if (data.source === "solver-tray" && isManualPieceUsed(data.pieceId)) return;
+      event.preventDefault();
+      const shape = data.source === "tray" ? getDisplayShape(data) : data;
+      const drag = {
+        ...data,
+        width: shape.width,
+        height: shape.height,
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        x: event.clientX,
+        y: event.clientY
+      };
+
+      if (data.source === "board") {
+        state.selected = { type: data.itemType, id: data.itemType === "manual" ? data.manualId : data.obstacleId };
+        state.solution = null;
+        state.placements = [];
+      }
+
+      state.drag = drag;
+      createGhost(drag);
+      moveGhost(event.clientX, event.clientY);
+      updateDragPreview(event.clientX, event.clientY);
+
+      window.addEventListener("pointermove", onPointerMove);
+      window.addEventListener("pointerup", onPointerUp);
+      window.addEventListener("pointercancel", onPointerUp);
+    }
+
+    function onPointerMove(event) {
+      if (!state.drag || event.pointerId !== state.drag.pointerId) return;
+      event.preventDefault();
+      state.drag.x = event.clientX;
+      state.drag.y = event.clientY;
+      moveGhost(event.clientX, event.clientY);
+      updateDragPreview(event.clientX, event.clientY);
+    }
+
+    function onPointerUp(event) {
+      if (!state.drag || event.pointerId !== state.drag.pointerId) return;
+      const drop = getBoardPosition(event.clientX, event.clientY);
+      const trayDrop = getTrayDropType(event.clientX, event.clientY);
+      const drag = state.drag;
+      cleanupDrag();
+
+      if (drag.source === "board" && trayDrop && ((drag.itemType === "obstacle" && trayDrop === "obstacle") || (drag.itemType === "manual" && trayDrop === "solver"))) {
+        removeDraggedBoardItem(drag);
+        drawBoard();
+        setStatus(t("returned"), "ok", false);
+        return;
+      }
+
+      if (!drop) {
+        drawBoard();
+        return;
+      }
+
+      const x = clamp(drop.x - (drag.offsetX || 0), 0, BOARD_SIZE - drag.width);
+      const y = clamp(drop.y - (drag.offsetY || 0), 0, BOARD_SIZE - drag.height);
+      const moved = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 8;
+
+      if (drag.source === "board" && !moved) {
+        state.selected = { type: drag.itemType, id: drag.itemType === "manual" ? drag.manualId : drag.obstacleId };
+        drawBoard();
+        return;
+      }
+
+      if (!canPlaceAny(x, y, drag.width, drag.height, drag)) {
+        drawBoard();
+        return;
+      }
+
+      state.solution = null;
+      state.placements = [];
+      if (drag.source === "board" && drag.itemType === "obstacle") {
+        const obstacle = state.obstacles.find((item) => item.id === drag.obstacleId);
+        if (obstacle) {
+          obstacle.x = x;
+          obstacle.y = y;
+        }
+        state.selected = { type: "obstacle", id: drag.obstacleId };
+      } else if (drag.source === "board" && drag.itemType === "manual") {
+        const manual = state.manualPieces.find((item) => item.id === drag.manualId);
+        if (manual) {
+          manual.x = x;
+          manual.y = y;
+        }
+        state.selected = { type: "manual", id: drag.manualId };
+      } else if (drag.source === "tray") {
+        const id = `${drag.templateId}-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+        state.obstacles.push({
+          id,
+          templateId: drag.templateId,
+          x,
+          y,
+          width: drag.width,
+          height: drag.height,
+          color: drag.color
+        });
+        state.selected = { type: "obstacle", id };
+      } else if (drag.source === "solver-tray") {
+        const id = `P${drag.pieceId}-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+        state.manualPieces.push({
+          id,
+          pieceId: drag.pieceId,
+          x,
+          y,
+          width: drag.width,
+          height: drag.height
+        });
+        state.selected = { type: "manual", id };
+        state.freeMoves += 1;
+        moveStat.textContent = state.freeMoves;
+      }
+
+      drawBoard();
+      const area = getObstacleArea();
+      if (state.mode === "free") checkFreestyleComplete();
+      else setStatus(area === REQUIRED_OBSTACLE_AREA ? t("allUsed") : t("progress", area), "ok", false);
+    }
+
+    function cleanupDrag() {
+      document.querySelector(".drag-ghost")?.remove();
+      state.preview = null;
+      state.drag = null;
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
+    }
+
+    function createGhost(drag) {
+      document.querySelector(".drag-ghost")?.remove();
+      const wrap = document.createElement("div");
+      wrap.className = "drag-ghost";
+      if (drag.source === "solver-tray" || drag.itemType === "manual") {
+        const piece = PIECES.find((item) => item.id === drag.pieceId);
+        const card = document.createElement("div");
+        card.className = "piece-card";
+        card.appendChild(createPiecePreview({ ...piece, width: drag.width, height: drag.height }, 15));
+        wrap.appendChild(card);
+      } else {
+        const piece = createObstacleElement({ id: drag.templateId, width: drag.width, height: drag.height }, true);
+        piece.style.setProperty("--w", drag.width);
+        piece.style.setProperty("--h", drag.height);
+        wrap.appendChild(piece);
+      }
+      document.body.appendChild(wrap);
+    }
+
+    function moveGhost(x, y) {
+      const ghost = document.querySelector(".drag-ghost");
+      if (ghost) {
+        ghost.style.left = `${x}px`;
+        ghost.style.top = `${y}px`;
+      }
+    }
+
+    function updateDragPreview(clientX, clientY) {
+      const drag = state.drag;
+      const drop = getBoardPosition(clientX, clientY);
+      if (!drag || !drop) {
+        state.preview = null;
+      } else {
+        const x = clamp(drop.x - (drag.offsetX || 0), 0, BOARD_SIZE - drag.width);
+        const y = clamp(drop.y - (drag.offsetY || 0), 0, BOARD_SIZE - drag.height);
+        state.preview = {
+          x,
+          y,
+          width: drag.width,
+          height: drag.height,
+          ok: canPlaceAny(x, y, drag.width, drag.height, drag)
+        };
+      }
+      updatePreview();
+    }
+
+    function updatePreview() {
+      state.cells.forEach((cell) => cell.classList.remove("preview-ok", "preview-bad"));
+      if (!state.preview) return;
+      for (let y = state.preview.y; y < state.preview.y + state.preview.height; y += 1) {
+        for (let x = state.preview.x; x < state.preview.x + state.preview.width; x += 1) {
+          const cell = getCell(x, y);
+          if (cell) cell.classList.add(state.preview.ok ? "preview-ok" : "preview-bad");
+        }
+      }
+    }
+
+    function getCell(x, y) {
+      return state.cells[y * BOARD_SIZE + x];
+    }
+
+    function getBoardPosition(clientX, clientY) {
+      const rect = boardEl.getBoundingClientRect();
+      if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return null;
+      const x = Math.floor(((clientX - rect.left) / rect.width) * BOARD_SIZE);
+      const y = Math.floor(((clientY - rect.top) / rect.height) * BOARD_SIZE);
+      return { x: clamp(x, 0, BOARD_SIZE - 1), y: clamp(y, 0, BOARD_SIZE - 1) };
+    }
+
+    function getTrayDropType(clientX, clientY) {
+      const obstacleRect = trayEl.getBoundingClientRect();
+      const solverRect = pieceListEl.getBoundingClientRect();
+      if (isPointInRect(clientX, clientY, obstacleRect)) return "obstacle";
+      if (isPointInRect(clientX, clientY, solverRect)) return "solver";
+      return null;
+    }
+
+    function isPointInRect(x, y, rect) {
+      return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+    }
+
+    function removeDraggedBoardItem(drag) {
+      if (drag.itemType === "obstacle") {
+        state.obstacles = state.obstacles.filter((item) => item.id !== drag.obstacleId);
+      } else {
+        state.manualPieces = state.manualPieces.filter((item) => item.id !== drag.manualId);
+      }
+      state.solution = null;
+      state.placements = [];
+      state.selected = null;
+    }
+
+    function canPlaceAny(x, y, width, height, drag) {
+      if (x < 0 || y < 0 || x + width > BOARD_SIZE || y + height > BOARD_SIZE) return false;
+
+      const ignoreObstacleId = drag.source === "board" && drag.itemType === "obstacle" ? drag.obstacleId : null;
+      const ignoreManualId = drag.source === "board" && drag.itemType === "manual" ? drag.manualId : null;
+
+      const obstacleOk = state.obstacles.every((obstacle) => {
+        if (obstacle.id === ignoreObstacleId) return true;
+        return rectanglesDoNotOverlap(x, y, width, height, obstacle.x, obstacle.y, obstacle.width, obstacle.height);
+      });
+      if (!obstacleOk) return false;
+
+      return state.manualPieces.every((piece) => {
+        if (piece.id === ignoreManualId) return true;
+        return rectanglesDoNotOverlap(x, y, width, height, piece.x, piece.y, piece.width, piece.height);
+      });
+    }
+
+    function rectanglesDoNotOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
+      return ax + aw <= bx || bx + bw <= ax || ay + ah <= by || by + bh <= ay;
+    }
+
+    function canPlaceObstacle(x, y, width, height, ignoreId = null) {
+      if (x < 0 || y < 0 || x + width > BOARD_SIZE || y + height > BOARD_SIZE) return false;
+      return state.obstacles.every((obstacle) => {
+        if (obstacle.id === ignoreId) return true;
+        return (
+          x + width <= obstacle.x ||
+          obstacle.x + obstacle.width <= x ||
+          y + height <= obstacle.y ||
+          obstacle.y + obstacle.height <= y
+        );
+      });
+    }
+
+    function deleteSelectedObstacle() {
+      if (!state.selected) {
+        setStatus(t("selectToDelete"), "bad");
+        return;
+      }
+      if (state.selected.type === "obstacle") {
+        if (state.freeLocked) return;
+        state.obstacles = state.obstacles.filter((item) => item.id !== state.selected.id);
+      } else {
+        state.manualPieces = state.manualPieces.filter((item) => item.id !== state.selected.id);
+      }
+      state.selected = null;
+      state.solution = null;
+      state.placements = [];
+      drawBoard();
+      setStatus(t("deleted"), "ok", false);
+    }
+
+    function randomObstacles() {
+      if (state.solving) return;
+      let foundSolvable = false;
+      for (let attempt = 0; attempt < 400 && !foundSolvable; attempt += 1) {
+        state.obstacles = [];
+        const shuffled = BLACK_PIECES
+          .map((piece) => {
+            const rotated = piece.width !== piece.height && Math.random() > 0.5;
+            return rotated ? { ...piece, width: piece.height, height: piece.width } : { ...piece };
+          })
+          .sort(() => Math.random() - 0.5);
+
+        for (const piece of shuffled) {
+          const positions = [];
+          for (let y = 0; y <= BOARD_SIZE - piece.height; y += 1) {
+            for (let x = 0; x <= BOARD_SIZE - piece.width; x += 1) {
+              if (canPlaceObstacle(x, y, piece.width, piece.height)) positions.push({ x, y });
+            }
+          }
+          if (!positions.length) break;
+          const pos = positions[Math.floor(Math.random() * positions.length)];
+          state.obstacles.push({
+            id: `${piece.id}-rand-${attempt}`,
+            templateId: piece.id,
+            x: pos.x,
+            y: pos.y,
+            width: piece.width,
+            height: piece.height,
+            color: piece.color
+          });
+        }
+        if (state.obstacles.length === BLACK_PIECES.length && getObstacleArea() === REQUIRED_OBSTACLE_AREA && canCurrentObstacleSetSolve()) {
+          foundSolvable = true;
+        }
+      }
+
+      state.solution = null;
+      state.placements = [];
+      state.manualPieces = [];
+      state.selected = null;
+      if (!foundSolvable) state.obstacles = [];
+      drawBoard();
+      setStatus(foundSolvable
+        ? t("randomSolved")
+        : t("randomFailed"),
+        foundSolvable ? "ok" : "bad",
+        false
+      );
+    }
+
+    function canCurrentObstacleSetSolve() {
+      const previousBacktracks = state.backtracks;
+      const board = makeGrid();
+      const pieces = PIECES
+        .map((piece) => ({ ...piece, area: piece.width * piece.height, used: false }))
+        .sort((a, b) => b.area - a.area);
+      state.backtracks = 0;
+      const solved = solveBoard(board, pieces, []);
+      state.backtracks = previousBacktracks;
+      return solved;
+    }
+
+    async function solveAndShow(stepMode) {
+      if (state.solving) return;
+      state.solution = null;
+      state.placements = [];
+      drawBoard();
+
+      const obstacleArea = getObstacleArea();
+      if (obstacleArea !== REQUIRED_OBSTACLE_AREA) {
+        setStatus(t("needArea", obstacleArea), "bad");
+        return;
+      }
+
+      setSolving(true);
+      setStatus(t("solving"), "busy", true);
+      await sleep(30);
+
+      const board = makeGrid();
+      const pieces = PIECES
+        .map((piece) => ({ ...piece, area: piece.width * piece.height, used: false }))
+        .sort((a, b) => b.area - a.area);
+      state.backtracks = 0;
+      const start = performance.now();
+      const placements = [];
+      const solved = solveBoard(board, pieces, placements);
+      state.lastTime = Math.round(performance.now() - start);
+      timeStat.textContent = `${state.lastTime}ms`;
+      setSolving(false);
+      applyModeButtons();
+
+      if (!solved) {
+        state.solution = null;
+        state.placements = [];
+        drawBoard();
+        setStatus(t("noSolution", formatNumber(state.backtracks)), "bad");
+        return;
+      }
+
+      state.solution = makeGrid();
+      state.placements = placements.slice();
+      drawBoard();
+      await animateSolution(placements, stepMode);
+      setStatus(t("solved", state.lastTime, formatNumber(state.backtracks)));
+    }
+
+    function setSolving(solving) {
+      state.solving = solving;
+      solveBtn.disabled = solving || state.mode === "free";
+      stepBtn.disabled = solving || state.mode === "free";
+      randomBtn.disabled = solving;
+      clearBtn.disabled = solving;
+      resetBtn.disabled = solving;
+      deleteBtn.disabled = solving;
+    }
+
+    function updateContextTools() {
+      const canRotate = Boolean(state.selected) && !(state.freeLocked && state.selected.type === "obstacle");
+      contextTools.classList.toggle("show", canRotate);
+    }
+
+    function rotateSelectedPiece() {
+      if (!state.selected) return;
+      if (state.freeLocked && state.selected.type === "obstacle") return;
+      const collection = state.selected.type === "obstacle" ? state.obstacles : state.manualPieces;
+      const item = collection.find((piece) => piece.id === state.selected.id);
+      if (!item || item.width === item.height) return;
+
+      const rotated = { ...item, width: item.height, height: item.width };
+      const drag = state.selected.type === "obstacle"
+        ? { source: "board", itemType: "obstacle", obstacleId: item.id }
+        : { source: "board", itemType: "manual", manualId: item.id };
+
+      if (!canPlaceAny(item.x, item.y, rotated.width, rotated.height, drag)) return;
+      item.width = rotated.width;
+      item.height = rotated.height;
+      state.solution = null;
+      state.placements = [];
+      drawBoard();
+      if (state.mode === "free") checkFreestyleComplete();
+      else setStatus(t("rotated"), "ok", false);
+    }
+
+    function checkFreestyleComplete() {
+      if (state.manualPieces.length !== PIECES.length) return false;
+      const manualGrid = makeManualGrid();
+      if (!manualGrid) return false;
+      const answer = getSolvedBoardForCurrentObstacles();
+      if (!answer) return false;
+
+      for (let y = 0; y < BOARD_SIZE; y += 1) {
+        for (let x = 0; x < BOARD_SIZE; x += 1) {
+          if (answer[y][x] !== manualGrid[y][x]) return false;
+        }
+      }
+      stopFreeTimer();
+      setStatus(t("freestyleComplete"), "ok", true);
+      return true;
+    }
+
+    function makeManualGrid() {
+      const grid = makeGrid();
+      for (const piece of state.manualPieces) {
+        if (piece.x < 0 || piece.y < 0 || piece.x + piece.width > BOARD_SIZE || piece.y + piece.height > BOARD_SIZE) return null;
+        for (let y = piece.y; y < piece.y + piece.height; y += 1) {
+          for (let x = piece.x; x < piece.x + piece.width; x += 1) {
+            if (grid[y][x] !== 0) return null;
+            grid[y][x] = piece.pieceId;
+          }
+        }
+      }
+      return grid;
+    }
+
+    function getSolvedBoardForCurrentObstacles() {
+      if (getObstacleArea() !== REQUIRED_OBSTACLE_AREA) return null;
+      const board = makeGrid();
+      const pieces = PIECES
+        .map((piece) => ({ ...piece, area: piece.width * piece.height, used: false }))
+        .sort((a, b) => b.area - a.area);
+      const previousBacktracks = state.backtracks;
+      state.backtracks = 0;
+      const solved = solveBoard(board, pieces, []);
+      state.backtracks = previousBacktracks;
+      return solved ? board : null;
+    }
+
+    function solveBoard(board, pieces, placements) {
+      const empty = findFirstEmpty(board);
+      if (!empty) return pieces.every((piece) => piece.used);
+
+      for (const piece of pieces) {
+        if (piece.used) continue;
+        if (canPlace(board, piece, empty.x, empty.y)) {
+          placePiece(board, piece, empty.x, empty.y);
+          piece.used = true;
+          placements.push({ piece, x: empty.x, y: empty.y });
+
+          if (!hasDeadRegion(board) && solveBoard(board, pieces, placements)) return true;
+
+          placements.pop();
+          removePiece(board, piece, empty.x, empty.y);
+          piece.used = false;
+          state.backtracks += 1;
+        }
+      }
+
+      return false;
+    }
+
+    function findFirstEmpty(board) {
+      for (let y = 0; y < BOARD_SIZE; y += 1) {
+        for (let x = 0; x < BOARD_SIZE; x += 1) {
+          if (board[y][x] === 0) return { x, y };
+        }
+      }
+      return null;
+    }
+
+    function canPlace(board, piece, x, y) {
+      if (x + piece.width > BOARD_SIZE || y + piece.height > BOARD_SIZE) return false;
+      for (let yy = y; yy < y + piece.height; yy += 1) {
+        for (let xx = x; xx < x + piece.width; xx += 1) {
+          if (board[yy][xx] !== 0) return false;
+        }
+      }
+      return true;
+    }
+
+    function placePiece(board, piece, x, y) {
+      for (let yy = y; yy < y + piece.height; yy += 1) {
+        for (let xx = x; xx < x + piece.width; xx += 1) {
+          board[yy][xx] = piece.id;
+        }
+      }
+    }
+
+    function removePiece(board, piece, x, y) {
+      for (let yy = y; yy < y + piece.height; yy += 1) {
+        for (let xx = x; xx < x + piece.width; xx += 1) {
+          board[yy][xx] = 0;
+        }
+      }
+    }
+
+    function hasDeadRegion(board) {
+      const seen = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(false));
+      const unusedAreas = PIECES.map((piece) => piece.width * piece.height);
+      const minArea = Math.min(...unusedAreas);
+
+      for (let y = 0; y < BOARD_SIZE; y += 1) {
+        for (let x = 0; x < BOARD_SIZE; x += 1) {
+          if (board[y][x] !== 0 || seen[y][x]) continue;
+          const size = floodSize(board, seen, x, y);
+          if (size < minArea) return true;
+        }
+      }
+      return false;
+    }
+
+    function floodSize(board, seen, startX, startY) {
+      const stack = [{ x: startX, y: startY }];
+      seen[startY][startX] = true;
+      let count = 0;
+      while (stack.length) {
+        const cell = stack.pop();
+        count += 1;
+        [
+          { x: cell.x + 1, y: cell.y },
+          { x: cell.x - 1, y: cell.y },
+          { x: cell.x, y: cell.y + 1 },
+          { x: cell.x, y: cell.y - 1 }
+        ].forEach((next) => {
+          if (isInside(next.x, next.y) && !seen[next.y][next.x] && board[next.y][next.x] === 0) {
+            seen[next.y][next.x] = true;
+            stack.push(next);
+          }
+        });
+      }
+      return count;
+    }
+
+    async function animateSolution(placements, stepMode) {
+      state.solution = makeGrid();
+      drawBoard();
+      const delay = stepMode ? 420 : 100;
+      for (const placement of placements) {
+        placePiece(state.solution, placement.piece, placement.x, placement.y);
+        drawBoard();
+        await sleep(delay);
+      }
+    }
+
+    function setStatus(message, kind = "ok", show = true) {
+      statusEl.textContent = message;
+      statusDotEl.classList.toggle("busy", kind === "busy");
+      statusDotEl.classList.toggle("bad", kind === "bad");
+      if (show) showModal(message, kind);
+    }
+
+    function showModal(message, kind = "ok") {
+      clearTimeout(state.modalTimer);
+      modalTitle.textContent = t("modalTitle");
+      modalMessage.textContent = message;
+      modalIcon.textContent = kind === "bad" ? "!" : kind === "busy" ? "..." : "✓";
+      modalIcon.classList.toggle("bad", kind === "bad");
+      modalIcon.classList.toggle("busy", kind === "busy");
+      modalLayer.classList.add("show");
+      modalLayer.setAttribute("aria-hidden", "false");
+      modalClose.style.display = kind === "busy" ? "none" : "inline-flex";
+    }
+
+    function hideModal(delay = 0) {
+      clearTimeout(state.modalTimer);
+      state.modalTimer = setTimeout(() => {
+        modalLayer.classList.remove("show");
+        modalLayer.setAttribute("aria-hidden", "true");
+      }, delay);
+    }
+
+    function formatNumber(value) {
+      return value.toLocaleString(state.lang === "vi" ? "vi-VN" : "en-US");
+    }
+
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    function isInside(x, y) {
+      return x >= 0 && y >= 0 && x < BOARD_SIZE && y < BOARD_SIZE;
+    }
+
+    function sleep(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+  </script>
+</body>
+</html>
